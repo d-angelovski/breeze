@@ -38,11 +38,11 @@ Implement the pure ranking function, then expose it through `GET /races/:race_id
 
 **Acceptance check.** The basic fixture returns exactly `[{"ring":"B","speed_m_per_min":1200},{"ring":"A","speed_m_per_min":1000}]`. A missing race returns 404 and a registered race with no eligible arrivals returns 200 with `[]`. Tests cover raw-speed ordering before rounding, exact ties, and the sub-millisecond fixture’s speed of 600000. The same timer and ring in R1 and R2 score 1000 and 2000 respectively. A late replacement preserves each race’s registered ring.
 
-### 7. Run the continuous simulator
+### 7. Run the live simulator
 
-Generate a reproducible scenario with stable `sim-` identifiers and assign sequences before shuffling delivery. Send it through the public endpoint. Include repeat visits, an unregistered ring, duplicates and a delayed clock check. Retry transient failures with bounded backoff.
+Generate fresh races with distinct `sim-` race and timer identities. Assign sequences before choosing delivery order. Include repeat visits, an unregistered ring and a delayed clock check. Pace arrivals so live standings change between dashboard refreshes.
 
-**Acceptance check.** With all three services running, observe successful POSTs after the first scenario completes. In a retry test, a 503 followed by a 204 sends the identical body twice. Restart the simulator and verify replay of the same scenario preserves its standings and the result of a separate reviewer race.
+**Acceptance check.** Observe one race accumulate finishers and another race start. Each run exits after ten completed races. A successful POST advances to a new event. A 503 or timeout retries the identical body. Restarting the simulator creates a new race and preserves earlier standings and a separate reviewer race.
 
 ### 8. Prove order independence through HTTP
 

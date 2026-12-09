@@ -16,7 +16,7 @@ Status: initial proposed decisions. Update when the implementation differs. The 
 | D10 | Consistent snapshot for result queries | Prevent seeing race/arrivals/clock context from different committed states. Reads are provisional; no race-finalization event. |
 | D11 | One optional feature: observed pigeon reliability across stored races | Gives ring replacement practical value. Sample size and unresolved evidence qualify results; season date boundaries and confirmed-loss data not provided. Timer integrity reporting is a future enhancement. |
 | D12 | Three Compose services, named DB volume, automatic migrations, official multiarch images | Matches mandatory startup/persistence/architecture requirements; avoid host-native dependencies. Actual amd64/arm64 test status must be reported, not assumed. |
-| D13 | Reproducible continuous simulator isolated by ID namespace | Reviewer scenarios can run concurrently without collision. Stable identities prevent duplicate fixture growth on restart; simulator never writes DB directly. |
+| D13 | Fresh simulated races, stable per-event retry identity | Each live flight has a new race ID, independent timer streams and varied arrival times. Acknowledged events advance the stream. Opening the dashboard follows new flights by default. Fixed examples remain reproducible for tests. |
 
 ## Risks and limitations
 

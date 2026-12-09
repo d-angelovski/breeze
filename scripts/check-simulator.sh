@@ -12,61 +12,68 @@ cleanup() {
 }
 trap cleanup EXIT
 
-wait_for_pass() {
-  pass=$1
-  started=$(docker inspect --format '{{.State.StartedAt}}' "$(docker compose ps -q simulator)")
-  attempt=0
-  while [ "$attempt" -lt 45 ]; do
-    if docker compose logs --no-color --no-log-prefix --since "$started" simulator |
-      grep -Fxq "sim-june-opener pass $pass: 10 POSTs accepted"; then
-      echo "Observed simulator pass $pass after start at $started"
-      return
-    fi
-    attempt=$((attempt + 1))
-    sleep 1
-  done
-  echo "Timed out waiting for simulator pass $pass" >&2
-  return 1
-}
-
-standings() {
-  docker compose exec -T api node --input-type=module - "$1" <<'JS'
+observe() {
+  docker compose exec -T api node --input-type=module - "$@" <<'JS'
 import assert from "node:assert/strict";
-const api = "http://127.0.0.1:3000";
+import { setTimeout as pause } from "node:timers/promises";
+const [mode, saved] = process.argv.slice(2);
+const base = "http://127.0.0.1:3000";
+const signal = AbortSignal.timeout(90000);
 const reviewer = "reviewer-simulator-check";
-async function post(event) {
-  const response = await fetch(api + "/events", {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify(event), signal:AbortSignal.timeout(5000)});
-  assert.equal(response.status,204);
-}
-async function results(id) {
-  const response = await fetch(api + "/races/" + id + "/results", {signal:AbortSignal.timeout(5000)});
-  assert.equal(response.status,200);
+async function get(path) {
+  const response = await fetch(base + path, { signal });
+  assert.equal(response.status, 200, path);
   return response.json();
 }
-if (process.argv[2] === "seed") {
-  await post({type:"race",race_id:reviewer, release_at:"2026-06-01T09:00:00Z",entries:[{ring:"reviewer-A",loft_id:"reviewer-loft"}],distances_m:{"reviewer-loft":60000}});
-  await post({type:"arrival",timer_id:"reviewer-timer",seq:3,race_id:reviewer,ring:"reviewer-A",clock:"2026-06-01T10:00:00Z"});
+if (mode === "progress") {
+  for (const event of [
+    {type:"race",race_id:reviewer,release_at:"2026-06-01T09:00:00Z",entries:[{ring:"A",loft_id:"L"}],distances_m:{L:60000}},
+    {type:"arrival",timer_id:reviewer,seq:1,race_id:reviewer,ring:"A",clock:"2026-06-01T10:00:00Z"},
+  ]) {
+    const response = await fetch(base + "/events", { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify(event), signal });
+    assert.equal(response.status, 204);
+  }
 }
-assert.deepEqual(await results(reviewer), [{ring:"reviewer-A",speed_m_per_min:1000}]);
-assert.deepEqual(await results("sim-june-opener"), [{ring:"sim-ash",speed_m_per_min:1333.33}, {ring:"sim-fern",speed_m_per_min:1200}]);
+const before = saved ? JSON.parse(saved) : undefined;
+let watching;
+let firstResult;
+let finished;
+for (;;) {
+  const { races } = await get("/dashboard/data");
+  const live = races.filter(r => r.id.startsWith("sim-live-"));
+  if (before) {
+    const fresh = live.find(r => !before.ids.includes(r.id) && r.standings.length > 0);
+    if (fresh) {
+      assert.deepEqual(await get("/races/" + before.finished.id + "/results"), before.finished.results);
+      console.log("Restart produced " + fresh.id + " and preserved the completed standings.");
+      break;
+    }
+  } else {
+    const partial = live.find(r => r.standings.length > 0 && r.standings.length < r.registered);
+    if (!watching && partial) {
+      watching = partial.id;
+      firstResult = partial.standings.length;
+    }
+    const race = live.find(r => r.id === watching);
+    if (!finished && race?.standings.length === 4) {
+      assert.equal(race.unresolved, 0);
+      const results = await get("/races/" + race.id + "/results");
+      assert.deepEqual(results, race.standings.map(r => ({ ring:r.ring, speed_m_per_min:Number(r.speed) })));
+      finished = { id:race.id, results };
+      console.error(race.id + " progressed from " + firstResult + " to four finishers.");
+    }
+    if (finished && partial && partial.id !== watching) {
+      console.log(JSON.stringify({finished, ids:live.map(r => r.id)}));
+      break;
+    }
+  }
+  await pause(400, undefined, {signal});
+}
+assert.deepEqual(await get("/races/" + reviewer + "/results"), [{ring:"A",speed_m_per_min:1000}]);
 JS
 }
 
-check_counts() {
-  counts=$(docker compose exec -T db psql -XAt -v ON_ERROR_STOP=1 -U breeze -d breeze -c "
-    SELECT (SELECT count(*) FROM races), (SELECT count(*) FROM timer_events), (SELECT count(*) FROM ring_replacements)")
-  # One race and seven distinct timer facts from the simulator, plus the reviewer fixture.
-  if [ "$counts" != '2|8|1' ]; then echo "Unexpected fact counts: $counts" >&2; return 1; fi
-}
-
 docker compose up --build -d --wait --wait-timeout 90
-wait_for_pass 1
-standings seed
-wait_for_pass 2
-standings check
-check_counts
+before=$(observe progress)
 docker compose restart simulator
-wait_for_pass 1
-standings check
-check_counts
-echo "Continuous delivery, restart replay, row counts and reviewer standings passed."
+observe restart "$before"

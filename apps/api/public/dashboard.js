@@ -6,6 +6,11 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", {
   timeStyle: "short",
   timeZone: "UTC",
 });
+const flightFormat = new Intl.DateTimeFormat("en-GB", {
+  dateStyle: "medium",
+  timeStyle: "medium",
+  timeZone: "UTC",
+});
 const timeFormat = new Intl.DateTimeFormat("en-GB", {
   hour: "2-digit",
   minute: "2-digit",
@@ -14,7 +19,7 @@ const timeFormat = new Intl.DateTimeFormat("en-GB", {
 });
 let dashboard;
 let previousPayload;
-let selected = new URL(location.href).searchParams.get("race");
+let pinnedRace = new URL(location.href).searchParams.get("race");
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -24,7 +29,8 @@ function element(tag, className, text) {
 }
 
 function showRace() {
-  const race = dashboard.races.find((item) => item.id === selected);
+  const race =
+    dashboard.races.find((item) => item.id === pinnedRace) ?? latestRace();
   byId("registered").textContent = race?.registered ?? "—";
   byId("returned").textContent = race?.standings.length ?? "—";
   byId("unresolved").textContent = race?.unresolved ?? "—";
@@ -57,18 +63,37 @@ function showRace() {
   byId("rows").replaceChildren(...rows);
 }
 
+function latestRace() {
+  return (
+    dashboard.races.find((race) => race.id.startsWith("sim-live-")) ??
+    dashboard.races[0]
+  );
+}
+
+function raceLabel(race) {
+  if (!race.id.startsWith("sim-live-")) return race.id;
+  return `Flight · ${flightFormat.format(Number(race.releaseMs))} UTC`;
+}
+
 function showDashboard(data) {
   dashboard = data;
   byId("race-count").textContent =
     `${data.races.length} registered ${data.races.length === 1 ? "race" : "races"}`;
-  if (!data.races.some((race) => race.id === selected))
-    selected = data.races[0]?.id;
-  const options = data.races.map(({ id }) => new Option(id, id));
-  picker.replaceChildren(
-    ...(options.length ? options : [new Option("No races yet", "")]),
+  const latest = latestRace();
+  const options = data.races.map(
+    (race) => new Option(raceLabel(race), race.id),
   );
-  picker.disabled = !options.length;
-  picker.value = selected ?? "";
+  picker.replaceChildren(
+    new Option(
+      latest ? `Follow latest · ${raceLabel(latest)}` : "No races yet",
+      "",
+    ),
+    ...options,
+  );
+  picker.disabled = !latest;
+  picker.value = data.races.some((race) => race.id === pinnedRace)
+    ? pinnedRace
+    : "";
   showRace();
   const lofts = data.lofts.map(({ loft, registered, returned }) => {
     const percent = Math.round((returned * 100) / registered);
@@ -94,9 +119,10 @@ function showDashboard(data) {
 }
 
 picker.addEventListener("change", () => {
-  selected = picker.value;
+  pinnedRace = picker.value || null;
   const url = new URL(location.href);
-  url.searchParams.set("race", selected);
+  if (pinnedRace) url.searchParams.set("race", pinnedRace);
+  else url.searchParams.delete("race");
   history.replaceState(null, "", url);
   showRace();
 });

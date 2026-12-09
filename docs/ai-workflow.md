@@ -68,3 +68,19 @@ Codex added three PostgreSQL-backed HTTP tests and an on-demand simulator loader
 Codex retrieved the published Ukrainian assignment and compared its five mandatory runtime requirements, event protocol and submission instructions with the current checkout. The arm64 Docker run of `./scripts/test-e2e.sh --all` passed lint, typechecking, build, 69 unit tests and 41 PostgreSQL HTTP tests. `./scripts/check-simulator.sh` observed two passes and a replay after restart. `./scripts/verify.sh` recovered B at 1200 and A at 1000 on the first reviewer GET after recreation. A separate amd64 Compose project under emulation started all three services and returned sim-ash at 1333.33 and sim-fern at 1200. The runtime uses local containers and public images.
 
 A fresh clone of the working repository at `1f70589` contains the scaffold and lacks a Compose file. In that clone, `docker compose config --services` failed with “no configuration file provided”. The existing `Breeze-submission-f896d32.tar.gz` contains the earlier verified core application and Git history. The dashboard and additional example races exist in the working tree and postdate that archive. Native amd64 operation, cold-machine review time, total hours worked and CV submission were not independently verified.
+
+### Continuous live flights
+
+At the user's request, Codex replaced successful replay of the fixed opener with fresh races and varied flight times. Each race gets its own timer streams. The simulator advances after each acknowledgement and reuses the serialized event only for a retryable failure. The dashboard follows new flights by default and allows selection of a specific race.
+
+The Docker test run passed lint, typechecking, build, 71 unit tests and 41 PostgreSQL HTTP tests. A real HTTP receiver accepted two consecutive races with distinct event identities. A receiver that withheld its first response received the same bytes on retry. The isolated simulator check observed a race grow from one to four finishers, then another race start. After simulator restart it found a fresh race and preserved the finished standings and reviewer result. The persistence smoke test passed. Chrome also showed the finisher count increasing on the running local dashboard.
+
+### Ten-race limit
+
+Codex capped each simulator process at ten completed flights. The sender pauses between flights and exits as soon as the final event of the tenth flight is acknowledged. The HTTP receiver test verified ten distinct race registrations, ten complete event batches, a normal return, and no wait after the last acknowledgement. The Docker suite passed 71 unit tests and 41 PostgreSQL HTTP tests. An isolated Compose check ran the production sender with pacing skipped, observed a successful exit and fetched ten four-finisher races from the dashboard after exit.
+
+### Manual race walkthrough
+
+Codex added a README curl example that registers a two-loft race, posts both arrivals and reads the standings. Codex ran the documented shell block twice against an isolated Compose API and PostgreSQL database. All six POSTs returned 204. Both GETs ranked Fern first at 1200.00 m/min and Ash second at 1000.00 m/min.
+
+Codex revised the walkthrough into four standalone curl commands. Each command ran in a fresh shell against an isolated Compose project using its assigned port. The three POSTs returned 204. Reading the standings after each POST showed an empty field, then Ash alone, then Fern ahead of Ash.

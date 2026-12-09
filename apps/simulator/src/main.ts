@@ -1,6 +1,5 @@
 import { eventsPath } from "@breeze/protocol";
-import { pause, postEvent } from "./post-event";
-import { buildScenario, raceId } from "./scenario";
+import { runLiveFeed } from "./live-feed";
 
 const shutdown = new AbortController();
 process.once("SIGTERM", () => shutdown.abort());
@@ -13,17 +12,7 @@ async function run(): Promise<void> {
   );
   if (!["http:", "https:"].includes(endpoint.protocol))
     throw new Error("API_BASE_URL requires an HTTP origin");
-  const scenario = buildScenario();
-  const eventSpacingMs = 150;
-  const replayIntervalMs = 5000;
-  for (let pass = 1; ; pass++) {
-    for (const event of scenario) {
-      await postEvent(endpoint, event, shutdown.signal);
-      await pause(eventSpacingMs, shutdown.signal);
-    }
-    console.info(`${raceId} pass ${pass}: ${scenario.length} POSTs accepted`);
-    await pause(replayIntervalMs, shutdown.signal);
-  }
+  await runLiveFeed(endpoint, shutdown.signal);
 }
 
 run().catch((error: unknown) => {

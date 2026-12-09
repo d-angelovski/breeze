@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
-import type { WireEvent } from "@breeze/protocol";
+import { eventSchema, type WireEvent } from "@breeze/protocol";
+import { runLiveFeed } from "../src/live-feed";
 import { postEvent } from "../src/post-event";
 import { buildScenario } from "../src/scenario";
 import { serializeEvent } from "../src/serialize-event";
@@ -12,7 +13,7 @@ const event: WireEvent = {
 };
 
 async function withReceiver(
-  replies: (number | "disconnect")[],
+  replies: (number | "disconnect" | "timeout")[],
   run: (url: URL, bodies: string[]) => Promise<void>,
 ): Promise<void> {
   const bodies: string[] = [];
@@ -22,6 +23,7 @@ async function withReceiver(
     for await (const chunk of req) body += chunk;
     bodies.push(body);
     const reply = replies[bodies.length - 1] ?? 400;
+    if (reply === "timeout") return;
     if (reply === "disconnect") {
       req.socket.destroy();
       return;
@@ -36,9 +38,10 @@ async function withReceiver(
       throw new Error("Expected a TCP listener");
     await run(new URL(`http://127.0.0.1:${address.port}/events`), bodies);
   } finally {
-    await new Promise<void>((resolve, reject) =>
-      server.close((error) => (error ? reject(error) : resolve())),
-    );
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+      server.closeAllConnections();
+    });
   }
 }
 
@@ -60,9 +63,15 @@ describe("simulator delivery", () => {
       expect(bodies).toEqual([serializeEvent(event), serializeEvent(event)]);
     });
   });
+  it("retries after a lost response times out, with the original bytes", async () => {
+    await withReceiver(["timeout", 204], async (url, bodies) => {
+      await postEvent(url, event, new AbortController().signal, async () => {});
+      expect(bodies).toEqual([serializeEvent(event), serializeEvent(event)]);
+    });
+  }, 15000);
   it("recovers from disconnects, throttling and repeated server errors with capped backoff", async () => {
     await withReceiver(
-      ["disconnect", 429, 500, 502, 503, 503, 503, 204],
+      ["disconnect", 408, 429, 500, 502, 503, 503, 204],
       async (url, bodies) => {
         const waits: number[] = [];
         await postEvent(
@@ -100,33 +109,74 @@ describe("simulator delivery", () => {
   });
 });
 
-it("regenerates the same namespaced wire messages and reordered timer sequences on each pass", () => {
-  const scenario = buildScenario();
-  expect(buildScenario().map(serializeEvent)).toEqual(
-    scenario.map(serializeEvent),
-  );
-  const sequences = scenario.flatMap((event) =>
-    "timer_id" in event && event.timer_id === "sim-north-timer"
-      ? [event.seq]
-      : [],
-  );
-  expect(sequences).toEqual([4, 1, 2, 3, 3, 5]);
-  expect(scenario.at(-1)?.type).toBe("clock_check");
-  for (const event of scenario) {
-    if ("timer_id" in event) expect(event.timer_id).toMatch(/^sim-/);
-    if ("race_id" in event) expect(event.race_id).toMatch(/^sim-/);
-    if (event.type === "arrival") expect(event.ring).toMatch(/^sim-/);
-    if (event.type === "race") {
-      for (const entry of event.entries) {
-        expect(entry.ring).toMatch(/^sim-/);
-        expect(entry.loft_id).toMatch(/^sim-/);
-      }
-      for (const loft of Object.keys(event.distances_m))
-        expect(loft).toMatch(/^sim-/);
+it("finishes ten complete races, sends each accepted event once, and exits before starting an eleventh", async () => {
+  const eventsPerRace = buildScenario().events.length;
+  const total = 10 * eventsPerRace;
+  await withReceiver(Array(total).fill(204), async (url, bodies) => {
+    const pausedAfter: number[] = [];
+    await runLiveFeed(url, new AbortController().signal, async () => {
+      pausedAfter.push(bodies.length);
+    });
+    expect(bodies).toHaveLength(total);
+    expect(pausedAfter).not.toContain(total);
+    const received = bodies.map((body) => eventSchema.parse(JSON.parse(body)));
+    const ids = received.flatMap((event) =>
+      event.type === "race" ? [event.race_id] : [],
+    );
+    expect(ids).toHaveLength(10);
+    expect(new Set(ids).size).toBe(10);
+    const identities = received.map((event) => {
+      if (event.type === "race") return event.race_id;
+      if ("timer_id" in event) return `${event.timer_id}/${event.seq}`;
+      return `${event.old_ring}/${event.new_ring}`;
+    });
+    expect(new Set(identities).size).toBe(total);
+    for (const [index, id] of ids.entries()) {
+      const batch = received.slice(
+        index * eventsPerRace,
+        (index + 1) * eventsPerRace,
+      );
+      expect(batch[0]).toMatchObject({ type: "race", race_id: id });
+      expect(batch.at(-1)).toMatchObject({
+        type: "arrival",
+        race_id: id,
+        ring: "sim-ivy",
+      });
+      expect(id).toMatch(/^sim-live-/);
+      const arrivals = received.filter(
+        (e) => e.type === "arrival" && e.race_id === id,
+      );
+      expect(arrivals.length).toBeGreaterThan(1);
     }
-    if (event.type === "ring_replaced") {
-      expect(event.old_ring).toMatch(/^sim-/);
-      expect(event.new_ring).toMatch(/^sim-/);
-    }
-  }
+  });
+});
+
+it("varies flight times and keeps a delayed check in sequence after the arrival it corrects", () => {
+  const release = Date.parse("2026-06-01T09:00:00Z");
+  const fast = buildScenario("test", release, (min) => min);
+  const slow = buildScenario("test", release, (_, max) => max - 1);
+  expect(fast.events.map(serializeEvent)).not.toEqual(
+    slow.events.map(serializeEvent),
+  );
+  expect(fast.events).toContainEqual({
+    type: "arrival",
+    timer_id: "sim-live-test-east",
+    seq: 1,
+    race_id: fast.raceId,
+    ring: "sim-fern",
+    clock: "2026-06-01T09:55:00.000Z",
+  });
+  const north = fast.events.filter(
+    (e) => "timer_id" in e && e.timer_id === "sim-live-test-north",
+  );
+  expect(north.map((e) => e.type)).toEqual([
+    "power_on",
+    "arrival",
+    "arrival",
+    "clock_check",
+    "arrival",
+  ]);
+  expect(north.flatMap((e) => ("seq" in e ? [e.seq] : []))).toEqual([
+    2, 3, 1, 4, 5,
+  ]);
 });

@@ -41,7 +41,11 @@ export async function postEvent(
     if (response) {
       await response.body?.cancel();
       if (response.ok) return;
-      if (response.status !== 429 && response.status < 500) {
+      if (
+        response.status !== 408 &&
+        response.status !== 429 &&
+        response.status < 500
+      ) {
         throw new Error(
           `POST ${event.type} rejected with HTTP ${response.status}`,
         );

@@ -1,76 +1,64 @@
+import { randomInt, randomUUID } from "node:crypto";
 import type { WireEvent } from "@breeze/protocol";
 
-export const raceId = "sim-june-opener";
+const minute = 60_000;
 
-export function buildScenario(): WireEvent[] {
-  const ash = { ring: "sim-ash", loft_id: "sim-north" };
-  const fern = { ring: "sim-fern", loft_id: "sim-east" };
-  const race: WireEvent = {
-    type: "race",
-    race_id: raceId,
-    release_at: "2026-06-01T09:00:00Z",
-    entries: [ash, fern],
-    distances_m: { [ash.loft_id]: 60000, [fern.loft_id]: 90000 },
-  };
+// Send an accelerated delivery of a flight whose event times are already in the past.
+export function buildScenario(
+  id: string = randomUUID(),
+  releaseMs = Date.now() - 90 * minute,
+  drawMinutes: (min: number, max: number) => number = randomInt,
+): { raceId: string; events: WireEvent[] } {
+  const raceId = `sim-live-${id}`;
+  const north = `${raceId}-north`;
+  const east = `${raceId}-east`;
+  const ash = drawMinutes(40, 61);
+  const fern = drawMinutes(55, 76);
+  const resetAt = 10;
+  const utc = (minutes: number) =>
+    new Date(releaseMs + minutes * minute).toISOString();
+  const resetClock = (minutes: number) =>
+    new Date((minutes - resetAt) * minute).toISOString();
+  function arrival(
+    timer_id: string,
+    seq: number,
+    ring: string,
+    clock: string,
+  ): WireEvent {
+    return { type: "arrival", timer_id, seq, race_id: raceId, ring, clock };
+  }
 
-  // Assign each identity on its timer's timeline before choosing delivery order.
-  const north = { timer_id: "sim-north-timer" };
-  const scanAsh = {
-    type: "arrival",
-    ...north,
-    race_id: raceId,
-    ring: ash.ring,
-  } as const;
-  const beforeRelease = { ...scanAsh, seq: 1, clock: "2026-06-01T08:55:00Z" };
-  const reset: WireEvent = {
-    type: "power_on",
-    ...north,
-    seq: 2,
-    clock: "1970-01-01T00:00:00Z",
+  return {
+    raceId,
+    events: [
+      {
+        type: "race",
+        race_id: raceId,
+        release_at: utc(0),
+        entries: [
+          { ring: "sim-ash", loft_id: "sim-north" },
+          { ring: "sim-fern", loft_id: "sim-east" },
+          { ring: "sim-oak", loft_id: "sim-east" },
+          { ring: "sim-ivy", loft_id: "sim-north" },
+        ],
+        distances_m: { "sim-north": 60000, "sim-east": 90000 },
+      },
+      arrival(east, 1, "sim-fern", utc(fern)),
+      { type: "power_on", timer_id: north, seq: 2, clock: resetClock(resetAt) },
+      arrival(north, 3, "sim-ash", resetClock(ash)),
+      arrival(east, 2, "sim-oak", utc(fern + drawMinutes(2, 10))),
+      arrival(east, 3, "sim-visitor", utc(fern + 10)),
+      arrival(east, 4, "sim-fern", utc(fern + 11)),
+      // A buffered pre-release scan arrives late, but retains its original sequence.
+      arrival(north, 1, "sim-ash", utc(-1)),
+      {
+        type: "clock_check",
+        timer_id: north,
+        seq: 4,
+        clock: resetClock(ash + 1),
+        true_time: utc(ash + 1),
+      },
+      arrival(north, 5, "sim-ivy", resetClock(ash + drawMinutes(2, 12))),
+    ],
   };
-  const firstVisit = { ...scanAsh, seq: 3, clock: "1970-01-01T00:15:00Z" };
-  const repeatVisit = { ...scanAsh, seq: 4, clock: "1970-01-01T00:20:00Z" };
-  const check: WireEvent = {
-    type: "clock_check",
-    ...north,
-    seq: 5,
-    clock: "1970-01-01T00:30:00Z",
-    true_time: "2026-06-01T10:00:00Z",
-  };
-
-  const east = {
-    type: "arrival",
-    timer_id: "sim-east-timer",
-    race_id: raceId,
-  } as const;
-  const fernVisit = {
-    ...east,
-    seq: 1,
-    ring: fern.ring,
-    clock: "2026-06-01T10:15:00Z",
-  };
-  const visitor = {
-    ...east,
-    seq: 2,
-    ring: "sim-visitor",
-    clock: "2026-06-01T10:16:00Z",
-  };
-  const replacement: WireEvent = {
-    type: "ring_replaced",
-    old_ring: "sim-ash-old",
-    new_ring: ash.ring,
-  };
-
-  return [
-    repeatVisit,
-    race,
-    visitor,
-    beforeRelease,
-    reset,
-    firstVisit,
-    fernVisit,
-    firstVisit,
-    replacement,
-    check,
-  ];
 }

@@ -43,21 +43,17 @@ import assert from "node:assert/strict";
 import { setTimeout as pause } from "node:timers/promises";
 const base = "http://127.0.0.1:3000";
 const signal = AbortSignal.timeout(30000);
-const simUrl = base + "/races/sim-june-opener/results";
 for (;;) {
-  const response = await fetch(simUrl, { signal });
-  if (response.status === 200) {
-    const standings = await response.json();
-    if (standings.length === 2) {
-      assert.deepEqual(standings, [
-        { ring: "sim-ash", speed_m_per_min: 1333.33 },
-        { ring: "sim-fern", speed_m_per_min: 1200 },
-      ]);
-      break;
-    }
-  } else {
-    assert.equal(response.status, 404, "GET simulator standings during startup");
-    await response.body?.cancel();
+  const response = await fetch(base + "/dashboard/data", { signal });
+  assert.equal(response.status, 200, "GET dashboard");
+  const { races } = await response.json();
+  const live = races.find(r => r.id.startsWith("sim-live-") && r.standings.length);
+  if (live) {
+    assert.equal(live.registered, 4);
+    const result = await fetch(base + "/races/" + live.id + "/results", { signal });
+    assert.equal(result.status, 200);
+    assert.ok((await result.json()).some(r => r.ring === "sim-fern" && r.speed_m_per_min > 0));
+    break;
   }
   await pause(250, undefined, { signal });
 }
