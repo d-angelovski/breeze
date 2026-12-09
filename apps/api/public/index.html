@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101615">
+  <link rel="icon" href="/wing.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/dashboard.css">
+  <script type="module" src="/dashboard.js"></script>
+  <title>Race dashboard · Breeze</title>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="flag" viewBox="0 0 24 24"><path d="M5 21V4m0 1c5-4 9 4 15 0v10c-6 4-10-4-15 0"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m8.5 12 2.5 2.5 4.7-5"/></symbol>
+    <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="podium" viewBox="0 0 24 24"><path d="M3 20V11h6v9m0 0V5h6v15m0 0v-6h6v6M2 20h20"/></symbol>
+    <symbol id="bars" viewBox="0 0 24 24"><path d="M4 4v16h17M8 15h6M8 11h10M8 7h7"/></symbol>
+    <symbol id="chevron" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
+  </svg>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <div class="brand"><img src="/wing.svg" width="37" height="37" alt=""><span>Breeze</span><i></i><span class="club">Pigeon Racing Club</span></div>
+      <span id="status" class="status" role="status"><b></b><span>Connecting</span></span>
+    </div>
+  </header>
+  <main>
+    <div class="page-heading">
+      <div><p class="eyebrow"><span class="dash"></span> <span id="race-count">Race overview</span></p><h1>Race dashboard</h1></div>
+      <label class="picker">Selected race
+        <span class="select-wrap"><select id="race" disabled><option>Loading races…</option></select><svg class="icon" aria-hidden="true"><use href="#chevron"/></svg></span>
+      </label>
+    </div>
+    <p id="error" role="alert" hidden></p>
+    <section class="metrics" aria-label="Selected race summary">
+      <div class="metric"><span class="metric-label"><svg class="icon" aria-hidden="true"><use href="#flag"/></svg>Registered</span><strong id="registered">—</strong><small>Race entries</small></div>
+      <div class="metric returned"><span class="metric-label"><svg class="icon" aria-hidden="true"><use href="#check"/></svg>Returned</span><strong id="returned">—</strong><small>Ranked pigeons</small></div>
+      <div class="metric unresolved"><span class="metric-label"><svg class="icon" aria-hidden="true"><use href="#clock"/></svg>Unresolved</span><strong id="unresolved">—</strong><small>Unverified arrivals</small></div>
+    </section>
+    <section class="panel" aria-labelledby="results-title">
+      <div class="section-heading"><div class="section-title"><svg class="icon" aria-hidden="true"><use href="#podium"/></svg><h2 id="results-title">Race standings</h2></div><p id="release" class="meta"></p></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th scope="col">Rank</th><th scope="col">Ring</th><th scope="col">Loft</th><th scope="col" class="numeric">Speed <span>(m/min)</span></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table></div>
+      <p id="empty" class="empty">Loading standings…</p>
+      <p id="clock-note" class="clock-note" hidden><svg class="icon" aria-hidden="true"><use href="#clock"/></svg><span></span></p>
+    </section>
+    <section class="panel loft-panel" aria-labelledby="lofts-title">
+      <div class="section-heading"><div class="section-title"><svg class="icon" aria-hidden="true"><use href="#bars"/></svg><h2 id="lofts-title">Loft reliability</h2></div><p class="meta">Season to date</p></div>
+      <div class="loft-body"><p class="description" id="loft-description">Verified returns as a share of race entries across all stored races.</p><ul id="lofts" aria-describedby="loft-description"></ul></div>
+    </section>
+    <footer><span class="foot-brand">Auto-refresh <span>/</span> 5 seconds</span><span id="updated">Waiting for data</span></footer>
+  </main>
+</body>
+</html>

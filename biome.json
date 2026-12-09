@@ -16,5 +16,10 @@
   },
   "files": {
     "includes": ["**", "!**/*.md", "!pnpm-lock.yaml"]
+  },
+  "javascript": {
+    "parser": {
+      "unsafeParameterDecoratorsEnabled": true
+    }
   }
 }

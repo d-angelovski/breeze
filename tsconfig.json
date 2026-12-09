@@ -9,7 +9,9 @@
     "isolatedModules": true,
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true,
-    "types": ["node", "jest"]
+    "types": ["node", "jest"],
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
   },
   "include": ["apps/**/*.ts", "packages/**/*.ts", "test/**/*.ts"],
   "exclude": ["**/node_modules", "**/dist"]

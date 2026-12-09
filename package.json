@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "build": "pnpm -r run build",
     "test": "pnpm build && jest --selectProjects unit",
-    "test:e2e": "pnpm build && jest --selectProjects e2e --runInBand"
+    "test:e2e": "./scripts/test-e2e.sh"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

@@ -1,0 +1,29 @@
+services:
+  db:
+    environment:
+      POSTGRES_DB: breeze_e2e
+    volumes:
+      - type: tmpfs
+        target: /var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "pg_isready",
+          "-h",
+          "127.0.0.1",
+          "-U",
+          "breeze",
+          "-d",
+          "breeze_e2e",
+        ]
+  tests:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: tests
+    environment:
+      DATABASE_URL: postgres://breeze:breeze-local@db:5432/breeze_e2e
+    depends_on:
+      db:
+        condition: service_healthy

@@ -1,6 +1,6 @@
 # Breeze — design documentation
 
-These documents are an initial design, not a claim that code or tests already exist. The original [assignment](https://tl-brief-a01fqoiw2rhoy8.pages.dev/) is authoritative. All implementation decisions not given by it are marked in `decisions.md`.
+Start with the [reviewer quickstart](../README.md) to see live standings and run the tests. The documents below explain the [assignment](https://tl-brief-a01fqoiw2rhoy8.pages.dev/), design choices and acceptance evidence.
 
 | Document | Purpose |
 |---|---|
@@ -12,4 +12,4 @@ These documents are an initial design, not a claim that code or tests already ex
 | [Implementation epic](implementation-epic.md) | Ordered tasks and an acceptance check for each |
 | [AI workflow](ai-workflow.md) | Actual agent activity log and review evidence |
 
-Agent instructions are in root `AGENTS.md` and `CLAUDE.md`. A root application README should be written during implementation with verified startup and test commands.
+The repository also includes the [agent instructions](../AGENTS.md) and [Claude guidance](../CLAUDE.md).
