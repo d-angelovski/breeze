@@ -1,0 +1,10 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.pnpm-store/
+.idea/
+.DS_Store
+.env
+.env.*
+!.env.example

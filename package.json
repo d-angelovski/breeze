@@ -1,0 +1,23 @@
+{
+  "name": "breeze",
+  "private": true,
+  "packageManager": "pnpm@10.34.7",
+  "engines": {
+    "node": "24.22.1"
+  },
+  "scripts": {
+    "lint": "biome check .",
+    "typecheck": "tsc --noEmit",
+    "build": "pnpm -r run build",
+    "test": "pnpm build && jest --selectProjects unit",
+    "test:e2e": "pnpm build && jest --selectProjects e2e --runInBand"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@types/jest": "30.0.0",
+    "@types/node": "24.10.1",
+    "jest": "30.2.0",
+    "ts-jest": "29.4.6",
+    "typescript": "5.9.3"
+  }
+}
